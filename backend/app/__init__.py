@@ -1,0 +1,1 @@
+"""Ghost Paper backend package."""

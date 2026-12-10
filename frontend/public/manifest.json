@@ -1,0 +1,10 @@
+{
+  "name": "Ghost Paper — Examination Ecosystem",
+  "short_name": "Ghost Paper",
+  "description": "Secure, Resilient and Traceable Examination Ecosystem",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#2563EB",
+  "icons": []
+}
