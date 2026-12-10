@@ -103,7 +103,7 @@
         />
 
         <v-btn type="submit" color="primary" :loading="saving">
-          {{ isEdit ? 'Update Question' : 'Save Question to MySQL' }}
+          {{ isEdit ? 'Update Question' : 'Save Question' }}
         </v-btn>
       </v-form>
     </div>

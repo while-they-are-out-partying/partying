@@ -71,14 +71,14 @@ def seed_all() -> dict:
         # 1. Administrator & Auditor
         admin = _get_or_create_user(
             db,
-            "Dr. Elena Vance (Admin)",
+            "Dr. Hrashith MS (Admin)",
             "admin@ghostpaper.local",
             UserRole.ADMINISTRATOR,
             pw_hash,
         )
         auditor = _get_or_create_user(
             db,
-            "Marcus Sterling (Auditor)",
+            "Midhun Raj T (Auditor)",
             "auditor@ghostpaper.local",
             UserRole.AUDITOR,
             pw_hash,
@@ -86,11 +86,11 @@ def seed_all() -> dict:
 
         # 2. Five Trustees with Ed25519 keys
         trustee_names = [
-            "Prof. Aarav Mehta",
-            "Dr. Claire Moreau",
-            "Justice Kenji Sato",
-            "Dr. Nadia Okafor",
-            "Prof. Henrik Lindqvist",
+            "Er. Rohit Verma",
+            "Dr. Sanya Kapoor",
+            "Dr. Aisha Bello",
+            "Er. Vaibhav KT",
+            "Prof. Ananya Sen",
         ]
         for idx, t_name in enumerate(trustee_names, start=1):
             email = f"trustee{idx}@ghostpaper.local"

@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="Administrator Overview"
-      subtitle="Live examination ecosystem status from MySQL."
+      subtitle="Live examination ecosystem status from DB."
     >
       <template #actions>
         <v-btn color="primary" prepend-icon="mdi-file-plus-outline" to="/admin/papers">

@@ -58,7 +58,7 @@
     </div>
 
     <!-- Expected Score Comparison Chart -->
-    <div v-if="papers.length" class="gp-section pa-5 mb-6">
+    <!-- <div v-if="papers.length" class="gp-section pa-5 mb-6">
       <div class="d-flex justify-space-between align-center mb-3">
         <h2 class="text-subtitle-1 font-weight-semibold">
           Expected Score Comparison Across Ability Levels (θ ∈ {-1, 0, +1})
@@ -66,7 +66,7 @@
         <span class="text-caption gp-text-muted">Comparing up to 6 most recent papers</span>
       </div>
       <LineChart :chart-data="comparisonChartData" />
-    </div>
+    </div> -->
 
     <!-- Papers Table -->
     <div class="gp-section">

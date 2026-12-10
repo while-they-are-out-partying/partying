@@ -33,13 +33,13 @@
       density="compact"
       class="mb-4"
     >
-      Running in Offline Retrieval Mode (IndexedDB + Service Worker). Decryption uses locally stored AES-256-GCM ciphertexts, Ed25519 verification keys, and a ≤200-byte CBOR compact release token.
+      Running in Offline Retrieval Mode (IndexedDB + Service Worker).
     </v-alert>
 
-    <v-alert type="info" variant="tonal" density="compact" class="mb-5">
+    <!-- <v-alert type="info" variant="tonal" density="compact" class="mb-5">
       <strong>Security & Clock Limitations:</strong> Plaintext papers are never downloaded before authorization.
       Online release enforces server UTC time. A browser PWA cannot independently verify a tamper-proof hardware clock while completely offline; it validates the signed <span class="gp-mono">nbf</span>/<span class="gp-mono">exp</span> bounds inside the compact release token issued only at/after server release time.
-    </v-alert>
+    </v-alert> -->
 
     <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-4" />
 
