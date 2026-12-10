@@ -29,12 +29,86 @@ def test_audit_verification_and_tamper_detection(client, db_session, seeded_env)
     assert body["first_failure_log_id"] == tampered_id
     assert len(body["affected_events"]) >= 1
 
-    # Corrupt checkpoint signature and verify detection
+    # Corrupt checkpoint signature via simulate-tampering and verify detection
     cp = db_session.query(AuditCheckpoint).first()
-    cp.signature_b64 = "AAAA" + cp.signature_b64[4:]
-    db_session.commit()
+    res_cp_tamper = client.post(
+        "/api/audit/simulate-tampering",
+        headers=auditor_hdr,
+        json={"target_type": "checkpoint", "checkpoint_id": cp.id},
+    )
+    assert res_cp_tamper.status_code == 200
+    assert res_cp_tamper.json()["tampered_checkpoint_id"] == cp.id
+
     res_cp = client.post("/api/audit/verify", headers=auditor_hdr)
     assert len(res_cp.json()["checkpoint_failures"]) >= 1
+
+
+def test_simulate_tampering_targets_non_seed_and_specific_spots(client, db_session, seeded_env):
+    auditor_hdr = auth_header(seeded_env["tokens"]["auditor"])
+
+    # Create additional audit log entries so the chain has multiple events after system_seed
+    client.post("/api/audit/verify", headers=auditor_hdr)
+    client.post("/api/audit/checkpoints", headers=auditor_hdr)
+
+    logs = db_session.query(AuditLog).order_by(AuditLog.id.asc()).all()
+    assert len(logs) >= 3
+    seed_id = logs[0].id
+    middle_id = logs[len(logs) // 2].id
+
+    # Default random strategy prefers non-seeding entries
+    rand_res = client.post("/api/audit/simulate-tampering", headers=auditor_hdr, json={})
+    assert rand_res.status_code == 200
+    assert rand_res.json()["tampered_log_id"] != seed_id
+
+    # Specific log ID + tamper_field='action'
+    spec_res = client.post(
+        "/api/audit/simulate-tampering",
+        headers=auditor_hdr,
+        json={"log_id": middle_id, "tamper_field": "action"},
+    )
+    assert spec_res.status_code == 200
+    assert spec_res.json()["tampered_log_id"] == middle_id
+    assert spec_res.json()["tamper_field"] == "action"
+
+    verify_res = client.post("/api/audit/verify", headers=auditor_hdr)
+    assert verify_res.status_code == 200
+    assert verify_res.json()["valid"] is False
+
+    # Also corrupt checkpoint and check tamper-status
+    cp_res = client.post(
+        "/api/audit/simulate-tampering",
+        headers=auditor_hdr,
+        json={"target_type": "checkpoint"},
+    )
+    assert cp_res.status_code == 200
+
+    status_res = client.get("/api/audit/tamper-status", headers=auditor_hdr)
+    assert status_res.status_code == 200
+    assert status_res.json()["has_active_tampering"] is True
+    assert status_res.json()["active_count"] >= 2
+
+    # Revert all simulated tampering and verify chain is intact again
+    revert_res = client.post("/api/audit/revert-tampering", headers=auditor_hdr)
+    assert revert_res.status_code == 200
+    assert revert_res.json()["reverted_count"] >= 2
+
+    status_after = client.get("/api/audit/tamper-status", headers=auditor_hdr)
+    assert status_after.status_code == 200
+    assert status_after.json()["has_active_tampering"] is False
+
+    verify_restored = client.post("/api/audit/verify", headers=auditor_hdr)
+    assert verify_restored.status_code == 200
+    assert verify_restored.json()["valid"] is True
+    assert verify_restored.json()["first_failure_log_id"] is None
+    assert verify_restored.json()["checkpoint_failures"] == []
+
+    # Missing log ID returns 404
+    missing_res = client.post(
+        "/api/audit/simulate-tampering",
+        headers=auditor_hdr,
+        json={"log_id": 999999},
+    )
+    assert missing_res.status_code == 404
 
 
 def test_offline_event_sync_and_duplicate_detection(client, db_session, seeded_env):

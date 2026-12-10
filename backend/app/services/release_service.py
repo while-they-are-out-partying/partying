@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
@@ -89,7 +89,12 @@ def assign_paper_to_center(
             f"Paper {paper.paper_code} is already assigned to center {center.center_code}."
         )
 
-    rel_dt = scheduled_release_at.replace(tzinfo=None, microsecond=0)
+    if scheduled_release_at.tzinfo is not None:
+        rel_dt = scheduled_release_at.astimezone(timezone.utc).replace(
+            tzinfo=None, microsecond=0
+        )
+    else:
+        rel_dt = scheduled_release_at.replace(microsecond=0)
     assigned_at = utcnow().replace(microsecond=0)
     assignment_code = f"ASN-{uuid.uuid4().hex[:8].upper()}"
 

@@ -76,12 +76,12 @@
         </div>
 
         <div class="text-right">
-          <div class="text-caption gp-text-muted">Scheduled UTC Release</div>
+          <div class="text-caption gp-text-muted">Scheduled Release ({{ tzLabel }})</div>
           <div class="gp-mono font-weight-semibold">
-            {{ pkg.scheduled_release_at?.replace('T', ' ').slice(0, 19) }}Z
+            {{ formatLocalDateTime(pkg.scheduled_release_at) }}
           </div>
           <div class="text-caption mt-1" :class="countdownSeconds(pkg) === 0 ? 'text-success' : 'text-warning'">
-            {{ countdownSeconds(pkg) === 0 ? 'Release Time Reached' : `${countdownSeconds(pkg)}s remaining` }}
+            {{ countdownSeconds(pkg) === 0 ? 'Release Time Reached' : `${formatDurationHms(countdownSeconds(pkg))} remaining` }}
           </div>
         </div>
       </div>
@@ -197,8 +197,15 @@ import {
 } from '@/services/offlineCrypto'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import {
+  formatDurationHms,
+  formatLocalDateTime,
+  getLocalTimezoneLabel,
+  parseUtcDate,
+} from '@/utils/time'
 
 const auth = useAuthStore()
+const tzLabel = getLocalTimezoneLabel()
 const loading = ref(false)
 const downloading = ref(false)
 const retrievingId = ref(null)
@@ -232,10 +239,19 @@ function updateBrowserOnline() {
 }
 
 function countdownSeconds(pkg) {
-  if (!pkg.scheduled_release_at) return 0
-  const relMs = Date.parse(pkg.scheduled_release_at.endsWith('Z') ? pkg.scheduled_release_at : `${pkg.scheduled_release_at}Z`)
+  const relDate = parseUtcDate(pkg.scheduled_release_at)
+  if (!relDate) return 0
   const approxServerNow = nowTick.value + serverClockOffsetMs.value
-  return Math.max(0, Math.floor((relMs - approxServerNow) / 1000))
+  return Math.max(0, Math.floor((relDate.getTime() - approxServerNow) / 1000))
+}
+
+function syncServerOffset(assignments) {
+  if (assignments.length && assignments[0].server_utc_now) {
+    const srvDate = parseUtcDate(assignments[0].server_utc_now)
+    if (srvDate) {
+      serverClockOffsetMs.value = srvDate.getTime() - Date.now()
+    }
+  }
 }
 
 async function loadData() {
@@ -245,11 +261,7 @@ async function loadData() {
     if (!effectiveOffline.value && auth.user?.center_id) {
       const { data } = await api.get(`/centers/${auth.user.center_id}/assigned-paper`)
       serverPackages.value = data.assignments || []
-      if (serverPackages.value.length && serverPackages.value[0].server_utc_now) {
-        const sUtc = serverPackages.value[0].server_utc_now
-        const srvMs = Date.parse(sUtc.endsWith('Z') ? sUtc : `${sUtc}Z`)
-        serverClockOffsetMs.value = srvMs - Date.now()
-      }
+      syncServerOffset(serverPackages.value)
     }
   } catch (err) {
     auth.notify(err.response?.data?.detail || 'Loaded cached IndexedDB packages', 'warning')
@@ -274,6 +286,7 @@ async function downloadAllToIndexedDb() {
     }
     cachedPackages.value = await getStoredPackages()
     serverPackages.value = data.assignments || []
+    syncServerOffset(serverPackages.value)
     auth.notify(`Stored ${cachedPackages.value.length} encrypted paper(s) in IndexedDB.`, 'success')
   } catch (err) {
     auth.notify(err.response?.data?.detail || 'Failed to cache packages', 'error')

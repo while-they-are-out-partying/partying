@@ -18,7 +18,7 @@
           />
         </template>
         <template #item.approved_at="{ item }">
-          <span class="gp-mono">{{ item.approved_at?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.approved_at) }}</span>
         </template>
         <template #item.actions="{ item }">
           <v-btn size="x-small" variant="outlined" color="primary" @click="verifySig(item.id)">
@@ -59,11 +59,13 @@ import { onMounted, ref } from 'vue'
 import api from '@/services/api'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const loading = ref(false)
 const history = ref([])
 const verifyDialog = ref(false)
 const verifyResult = ref(null)
+const tzLabel = getLocalTimezoneLabel()
 
 const headers = [
   { title: 'Request', key: 'request_code', width: 130 },
@@ -71,7 +73,7 @@ const headers = [
   { title: 'Center', key: 'center_code', width: 130 },
   { title: 'Decision', key: 'decision', width: 110 },
   { title: 'Signature', key: 'signature_valid', width: 130 },
-  { title: 'Timestamp (UTC)', key: 'approved_at' },
+  { title: `Timestamp (${tzLabel})`, key: 'approved_at' },
   { title: '', key: 'actions', sortable: false, width: 140 },
 ]
 

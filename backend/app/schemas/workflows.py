@@ -56,6 +56,10 @@ class SyncOfflineEventsRequest(BaseModel):
 
 class SimulateTamperingRequest(BaseModel):
     log_id: Optional[int] = None
+    target_type: Literal["log", "checkpoint"] = "log"
+    checkpoint_id: Optional[int] = None
+    strategy: Literal["random", "latest", "middle", "earliest"] = "random"
+    tamper_field: Literal["metadata", "action", "prev_hash", "current_hash"] = "metadata"
 
 
 class LeakThresholds(BaseModel):

@@ -10,7 +10,9 @@ from app.models.user import User, UserRole
 from app.schemas.workflows import SimulateTamperingRequest
 from app.services.audit_service import (
     create_audit_checkpoint,
+    get_tamper_status,
     record_audit_event,
+    revert_simulated_tampering,
     simulate_tampering,
     verify_audit_chain,
 )
@@ -136,6 +138,29 @@ def simulate_tampering_endpoint(
     db: Session = Depends(get_db),
 ):
     try:
-        return simulate_tampering(db, log_id=payload.log_id)
+        return simulate_tampering(
+            db,
+            log_id=payload.log_id,
+            target_type=payload.target_type,
+            checkpoint_id=payload.checkpoint_id,
+            strategy=payload.strategy,
+            tamper_field=payload.tamper_field,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get("/tamper-status")
+def tamper_status_endpoint(
+    current_user: User = Depends(require_roles([UserRole.ADMINISTRATOR, UserRole.AUDITOR])),
+    db: Session = Depends(get_db),
+):
+    return get_tamper_status(db)
+
+
+@router.post("/revert-tampering")
+def revert_tampering_endpoint(
+    current_user: User = Depends(require_roles([UserRole.ADMINISTRATOR, UserRole.AUDITOR])),
+    db: Session = Depends(get_db),
+):
+    return revert_simulated_tampering(db)

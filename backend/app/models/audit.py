@@ -76,3 +76,17 @@ class OfflineRetrievalEvent(Base):
 
     center = relationship("ExaminationCenter")
     paper = relationship("Paper")
+
+
+class AuditTamperSnapshot(Base):
+    __tablename__ = "audit_tamper_snapshots"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    target_type = Column(String(24), nullable=False)
+    target_id = Column(Integer, nullable=False, index=True)
+    original_action = Column(String(64), nullable=True)
+    original_metadata_json = Column(JSON, nullable=True)
+    original_prev_hash = Column(String(64), nullable=True)
+    original_current_hash = Column(String(64), nullable=True)
+    original_signature_b64 = Column(String(128), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)

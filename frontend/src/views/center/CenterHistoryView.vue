@@ -21,7 +21,11 @@
     <div v-if="queuedEvents.length" class="mb-6">
       <h2 class="text-subtitle-1 font-weight-semibold mb-2">Pending Local IndexedDB Queue</h2>
       <div class="gp-section">
-        <v-data-table :headers="queuedHeaders" :items="queuedEvents" class="gp-table-compact" hide-default-footer />
+        <v-data-table :headers="queuedHeaders" :items="queuedEvents" class="gp-table-compact" hide-default-footer>
+          <template #item.client_timestamp="{ item }">
+            <span class="gp-mono">{{ formatLocalDateTime(item.client_timestamp) }}</span>
+          </template>
+        </v-data-table>
       </div>
     </div>
 
@@ -36,10 +40,10 @@
           />
         </template>
         <template #item.client_timestamp="{ item }">
-          <span class="gp-mono">{{ item.client_timestamp?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.client_timestamp) }}</span>
         </template>
         <template #item.synced_at="{ item }">
-          <span class="gp-mono">{{ item.synced_at?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.synced_at) }}</span>
         </template>
       </v-data-table>
     </div>
@@ -53,6 +57,7 @@ import { useAuthStore } from '@/stores/auth'
 import { getQueuedOfflineEvents, removeQueuedOfflineEvent } from '@/services/offlineCrypto'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const auth = useAuthStore()
 const loading = ref(false)
@@ -60,12 +65,13 @@ const syncing = ref(false)
 const online = ref(navigator.onLine)
 const queuedEvents = ref([])
 const syncedEvents = ref([])
+const tzLabel = getLocalTimezoneLabel()
 
 const queuedHeaders = [
   { title: 'Event UUID', key: 'event_uuid' },
   { title: 'Paper ID', key: 'paper_id', width: 90 },
   { title: 'Type', key: 'event_type', width: 160 },
-  { title: 'Client UTC', key: 'client_timestamp' },
+  { title: `Client Time (${tzLabel})`, key: 'client_timestamp' },
 ]
 
 const syncedHeaders = [
@@ -73,8 +79,8 @@ const syncedHeaders = [
   { title: 'Paper', key: 'paper_code', width: 120 },
   { title: 'Type', key: 'event_type', width: 150 },
   { title: 'Signature', key: 'signature_valid', width: 140 },
-  { title: 'Client UTC', key: 'client_timestamp' },
-  { title: 'Synced UTC', key: 'synced_at' },
+  { title: `Client Time (${tzLabel})`, key: 'client_timestamp' },
+  { title: `Synced Time (${tzLabel})`, key: 'synced_at' },
 ]
 
 async function loadAll() {

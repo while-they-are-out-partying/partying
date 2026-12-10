@@ -10,9 +10,19 @@
           color="warning"
           prepend-icon="mdi-alert-outline"
           :loading="tampering"
-          @click="confirmTamper = true"
+          @click="openTamperDialog()"
         >
           Simulate Tampering
+        </v-btn>
+        <v-btn
+          variant="outlined"
+          color="success"
+          prepend-icon="mdi-restore"
+          :disabled="!hasActiveTampering"
+          :loading="reverting"
+          @click="revertTamper"
+        >
+          Revert Tampering
         </v-btn>
         <v-btn
           variant="outlined"
@@ -53,7 +63,12 @@
       </div>
 
       <v-alert v-if="!verifyResult.valid" type="error" variant="tonal" class="mb-4">
-        <div><strong>First Failure:</strong> AuditLog #{{ verifyResult.first_failure_log_id }}</div>
+        <div v-if="verifyResult.first_failure_log_id">
+          <strong>First Failure:</strong> AuditLog #{{ verifyResult.first_failure_log_id }}
+        </div>
+        <div v-else-if="verifyResult.checkpoint_failures?.length">
+          <strong>First Failure:</strong> AuditCheckpoint #{{ verifyResult.checkpoint_failures[0].checkpoint_id }}
+        </div>
         <div><strong>Reason:</strong> {{ verifyResult.failure_reason }}</div>
         <div><strong>Affected Events Count:</strong> {{ verifyResult.affected_count }}</div>
       </v-alert>
@@ -107,7 +122,18 @@
           <span class="gp-mono gp-text-muted">{{ item.prev_hash.slice(0, 12) }}...</span>
         </template>
         <template #item.timestamp="{ item }">
-          <span class="gp-mono">{{ item.timestamp?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.timestamp) }}</span>
+        </template>
+        <template #item.actions="{ item }">
+          <v-btn
+            size="x-small"
+            variant="text"
+            color="warning"
+            prepend-icon="mdi-alert-outline"
+            @click="openTamperDialog(item.id)"
+          >
+            Tamper
+          </v-btn>
         </template>
       </v-data-table>
 
@@ -121,35 +147,132 @@
       </div>
     </div>
 
-    <ConfirmDialog
-      v-model="confirmTamper"
-      title="Demonstrate Tampering Detection"
-      message="This demo action modifies metadata on the earliest AuditLog row directly in MySQL without updating the SHA-256 chain. Run 'Verify Hash Chain' afterward to observe tamper detection."
-      confirm-text="Simulate Tamper"
-      confirm-color="warning"
-      :loading="tampering"
-      @confirm="simulateTamper"
-    />
+    <v-dialog v-model="tamperDialog" max-width="540">
+      <v-card class="pa-5">
+        <div class="d-flex align-center ga-2 mb-2">
+          <v-icon color="warning" size="22">mdi-alert-outline</v-icon>
+          <span class="text-subtitle-1 font-weight-semibold">Simulate Audit Tampering</span>
+        </div>
+        <p class="text-body-2 gp-text-muted mb-4">
+          Choose where in the audit chain or signed checkpoints to inject an unauthorized modification without re-hashing or re-signing. Run 'Verify Hash Chain' afterward (or let it auto-verify) to observe detection.
+        </p>
+
+        <v-select
+          v-model="tamperForm.spot"
+          :items="tamperSpotOptions"
+          label="Tampering Spot"
+          class="mb-3"
+          hide-details
+        />
+
+        <template v-if="tamperForm.spot === 'specific_log'">
+          <v-select
+            v-model="tamperForm.logId"
+            :items="logOptions"
+            label="Pick Audit Log (current page)"
+            clearable
+            class="mb-3"
+            hide-details
+          />
+          <v-text-field
+            v-model="tamperForm.logId"
+            label="Or Enter Any Audit Log ID"
+            type="number"
+            min="1"
+            class="mb-3"
+            hide-details
+          />
+        </template>
+
+        <template v-if="tamperForm.spot === 'checkpoint'">
+          <v-select
+            v-model="tamperForm.checkpointId"
+            :items="checkpointOptions"
+            label="Target Signed Checkpoint"
+            class="mb-3"
+            hide-details
+          />
+        </template>
+
+        <v-select
+          v-else
+          v-model="tamperForm.tamperField"
+          :items="tamperFieldOptions"
+          label="Tampering Method"
+          class="mb-4"
+          hide-details
+        />
+
+        <div class="d-flex justify-end ga-2 mt-2">
+          <v-btn variant="outlined" color="secondary" @click="tamperDialog = false">Cancel</v-btn>
+          <v-btn color="warning" :loading="tampering" @click="simulateTamper">
+            Simulate Tamper
+          </v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const auth = useAuthStore()
 const loading = ref(false)
 const verifying = ref(false)
 const tampering = ref(false)
-const confirmTamper = ref(false)
+const reverting = ref(false)
+const hasActiveTampering = ref(false)
+const tamperDialog = ref(false)
 const logs = ref([])
+const checkpoints = ref([])
 const total = ref(0)
 const page = ref(1)
 const verifyResult = ref(null)
+const tzLabel = getLocalTimezoneLabel()
+
+const tamperForm = reactive({
+  spot: 'random_log',
+  logId: null,
+  checkpointId: null,
+  tamperField: 'metadata',
+})
+
+const tamperSpotOptions = [
+  { title: 'Random Audit Log (excluding seeding)', value: 'random_log' },
+  { title: 'Latest Audit Log', value: 'latest_log' },
+  { title: 'Middle Audit Log', value: 'middle_log' },
+  { title: 'Specific Audit Log ID', value: 'specific_log' },
+  { title: 'Earliest Audit Log (Seeding)', value: 'earliest_log' },
+  { title: 'Signed Checkpoint (Ed25519)', value: 'checkpoint' },
+]
+
+const tamperFieldOptions = [
+  { title: 'Alter Event Metadata (JSON)', value: 'metadata' },
+  { title: 'Alter Action Name', value: 'action' },
+  { title: 'Corrupt Previous Hash Link', value: 'prev_hash' },
+  { title: 'Corrupt Current Event Hash', value: 'current_hash' },
+]
+
+const logOptions = computed(() =>
+  logs.value.map((l) => ({
+    title: `#${l.id} — ${l.action} (${l.entity_type}${l.entity_id ? `:${l.entity_id}` : ''})`,
+    value: l.id,
+  }))
+)
+
+const checkpointOptions = computed(() => [
+  { title: 'Random Signed Checkpoint', value: null },
+  ...checkpoints.value.map((cp) => ({
+    title: `Checkpoint #${cp.id} (up to Log #${cp.last_log_id}, ${cp.event_count} events)`,
+    value: cp.id,
+  })),
+])
 
 const headers = [
   { title: 'ID', key: 'id', width: 70 },
@@ -159,7 +282,8 @@ const headers = [
   { title: 'Entity ID', key: 'entity_id', width: 100 },
   { title: 'Prev Hash', key: 'prev_hash', width: 130 },
   { title: 'Current Hash', key: 'current_hash', width: 150 },
-  { title: 'UTC Time', key: 'timestamp', width: 170 },
+  { title: `Local Time (${tzLabel})`, key: 'timestamp', width: 175 },
+  { title: 'Actions', key: 'actions', sortable: false, width: 100 },
 ]
 
 async function loadLogs(p = page.value) {
@@ -174,13 +298,27 @@ async function loadLogs(p = page.value) {
   }
 }
 
+async function loadTamperStatus() {
+  try {
+    const { data } = await api.get('/audit/tamper-status')
+    hasActiveTampering.value = Boolean(data.has_active_tampering)
+  } catch {
+    hasActiveTampering.value = false
+  }
+}
+
 async function runVerification() {
   verifying.value = true
   try {
     const { data } = await api.post('/audit/verify')
     verifyResult.value = data
+    const failTarget = data.first_failure_log_id
+      ? `Log #${data.first_failure_log_id}`
+      : data.checkpoint_failures?.length
+        ? `Checkpoint #${data.checkpoint_failures[0].checkpoint_id}`
+        : 'audit verification'
     auth.notify(
-      data.valid ? 'Audit chain verified intact.' : `Integrity failure at Log #${data.first_failure_log_id}`,
+      data.valid ? 'Audit chain verified intact.' : `Integrity failure at ${failTarget}`,
       data.valid ? 'success' : 'error'
     )
     await loadLogs()
@@ -195,12 +333,63 @@ async function createCheckpoint() {
   await loadLogs()
 }
 
+async function openTamperDialog(presetLogId = null) {
+  if (presetLogId !== null) {
+    tamperForm.spot = 'specific_log'
+    tamperForm.logId = presetLogId
+  } else {
+    tamperForm.spot = 'random_log'
+    tamperForm.logId = logs.value[0]?.id ?? null
+  }
+  tamperForm.checkpointId = null
+  tamperDialog.value = true
+  try {
+    const { data } = await api.get('/audit/checkpoints')
+    checkpoints.value = data
+  } catch {
+    checkpoints.value = []
+  }
+}
+
 async function simulateTamper() {
+  let payload = {}
+  if (tamperForm.spot === 'checkpoint') {
+    payload = {
+      target_type: 'checkpoint',
+      checkpoint_id: tamperForm.checkpointId || null,
+      strategy: 'random',
+    }
+  } else if (tamperForm.spot === 'specific_log') {
+    const parsedId = Number(tamperForm.logId)
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      auth.notify('Please select or enter a valid positive Audit Log ID.', 'error')
+      return
+    }
+    payload = {
+      target_type: 'log',
+      log_id: parsedId,
+      tamper_field: tamperForm.tamperField,
+    }
+  } else {
+    const strategyMap = {
+      random_log: 'random',
+      latest_log: 'latest',
+      middle_log: 'middle',
+      earliest_log: 'earliest',
+    }
+    payload = {
+      target_type: 'log',
+      strategy: strategyMap[tamperForm.spot] || 'random',
+      tamper_field: tamperForm.tamperField,
+    }
+  }
+
   tampering.value = true
   try {
-    const { data } = await api.post('/audit/simulate-tampering', {})
-    confirmTamper.value = false
+    const { data } = await api.post('/audit/simulate-tampering', payload)
+    tamperDialog.value = false
     auth.notify(data.message, 'warning')
+    await loadTamperStatus()
     await runVerification()
   } catch (err) {
     auth.notify(err.response?.data?.detail || 'Tamper simulation failed', 'error')
@@ -209,8 +398,22 @@ async function simulateTamper() {
   }
 }
 
+async function revertTamper() {
+  reverting.value = true
+  try {
+    const { data } = await api.post('/audit/revert-tampering')
+    auth.notify(data.message, 'success')
+    await loadTamperStatus()
+    await runVerification()
+  } catch (err) {
+    auth.notify(err.response?.data?.detail || 'Failed to revert tampering', 'error')
+  } finally {
+    reverting.value = false
+  }
+}
+
 onMounted(async () => {
-  await loadLogs(1)
+  await Promise.all([loadLogs(1), loadTamperStatus()])
   await runVerification()
 })
 </script>

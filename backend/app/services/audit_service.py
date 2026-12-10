@@ -1,6 +1,7 @@
 """Tamper-evident SHA-256 hash-chain audit logging and Ed25519 signed checkpoints."""
 
 import json
+import secrets
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -8,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.database import utcnow
-from app.models.audit import AuditCheckpoint, AuditLog
+from app.models.audit import AuditCheckpoint, AuditLog, AuditTamperSnapshot
 from app.models.user import User
 from app.services.cryptography_service import (
     b64e,
@@ -250,25 +251,245 @@ def verify_audit_chain(db: Session) -> Dict[str, Any]:
     }
 
 
-def simulate_tampering(db: Session, log_id: Optional[int] = None) -> Dict[str, Any]:
-    """Demonstrate tamper detection by altering an audit record's metadata without re-hashing."""
-    target = (
-        db.query(AuditLog).filter(AuditLog.id == log_id).first()
-        if log_id
-        else db.query(AuditLog).order_by(AuditLog.id.asc()).first()
-    )
-    if not target:
-        raise ValueError("No audit log entry available to tamper with")
+def _flip_hex_prefix(hex_str: str) -> str:
+    prefix = "0000" if hex_str.startswith("ffff") else "ffff"
+    return f"{prefix}{hex_str[4:]}"
 
-    meta = dict(target.metadata_json or {})
-    meta["_tamper_demo"] = f"altered_at_{utcnow().isoformat()}Z"
-    target.metadata_json = meta
+
+def _select_by_strategy(items: List[Any], strategy: str) -> Any:
+    if not items:
+        return None
+    if strategy == "earliest":
+        return items[0]
+    if strategy == "latest":
+        return items[-1]
+    if strategy == "middle":
+        return items[len(items) // 2]
+    return secrets.choice(items)
+
+
+def _ensure_checkpoint_snapshot(db: Session, cp: AuditCheckpoint) -> None:
+    existing = (
+        db.query(AuditTamperSnapshot)
+        .filter(
+            AuditTamperSnapshot.target_type == "checkpoint",
+            AuditTamperSnapshot.target_id == cp.id,
+        )
+        .first()
+    )
+    if existing is None:
+        db.add(
+            AuditTamperSnapshot(
+                target_type="checkpoint",
+                target_id=cp.id,
+                original_signature_b64=cp.signature_b64,
+            )
+        )
+
+
+def _ensure_log_snapshot(db: Session, log: AuditLog) -> None:
+    existing = (
+        db.query(AuditTamperSnapshot)
+        .filter(
+            AuditTamperSnapshot.target_type == "log",
+            AuditTamperSnapshot.target_id == log.id,
+        )
+        .first()
+    )
+    if existing is None:
+        db.add(
+            AuditTamperSnapshot(
+                target_type="log",
+                target_id=log.id,
+                original_action=log.action,
+                original_metadata_json=dict(log.metadata_json or {}),
+                original_prev_hash=log.prev_hash,
+                original_current_hash=log.current_hash,
+            )
+        )
+
+
+def simulate_tampering(
+    db: Session,
+    log_id: Optional[int] = None,
+    target_type: str = "log",
+    checkpoint_id: Optional[int] = None,
+    strategy: str = "random",
+    tamper_field: str = "metadata",
+) -> Dict[str, Any]:
+    """Demonstrate tamper detection by altering a chosen audit log or checkpoint."""
+    if checkpoint_id is not None or target_type == "checkpoint":
+        if checkpoint_id is not None:
+            cp = (
+                db.query(AuditCheckpoint)
+                .filter(AuditCheckpoint.id == checkpoint_id)
+                .first()
+            )
+            if not cp:
+                raise ValueError(f"AuditCheckpoint #{checkpoint_id} not found")
+        else:
+            checkpoints = (
+                db.query(AuditCheckpoint).order_by(AuditCheckpoint.id.asc()).all()
+            )
+            cp = _select_by_strategy(checkpoints, strategy)
+            if not cp:
+                raise ValueError("No audit checkpoint available to tamper with")
+
+        _ensure_checkpoint_snapshot(db, cp)
+        sig = cp.signature_b64 or ""
+        corrupted_prefix = "BBBB" if sig.startswith("AAAA") else "AAAA"
+        cp.signature_b64 = corrupted_prefix + sig[4:]
+        db.commit()
+        return {
+            "target_type": "checkpoint",
+            "tampered_log_id": None,
+            "tampered_checkpoint_id": cp.id,
+            "last_log_id": cp.last_log_id,
+            "action": "checkpoint_signature",
+            "tamper_field": "signature_b64",
+            "message": (
+                f"Simulated unauthorized modification on AuditCheckpoint #{cp.id} "
+                "(Ed25519 signature corrupted). Run audit verification to detect the tampering."
+            ),
+        }
+
+    if log_id is not None:
+        target = db.query(AuditLog).filter(AuditLog.id == log_id).first()
+        if not target:
+            raise ValueError(f"AuditLog #{log_id} not found")
+    else:
+        logs = db.query(AuditLog).order_by(AuditLog.id.asc()).all()
+        if not logs:
+            raise ValueError("No audit log entry available to tamper with")
+        if strategy == "random":
+            tampered_ids = {
+                s.target_id
+                for s in db.query(AuditTamperSnapshot)
+                .filter(AuditTamperSnapshot.target_type == "log")
+                .all()
+            }
+            non_seed = [
+                l for l in logs if l.action != "system_seed" and l.id != logs[0].id
+            ]
+            pool = non_seed or logs
+            untampered = [
+                l
+                for l in pool
+                if l.id not in tampered_ids
+                and "_tamper_demo" not in (l.metadata_json or {})
+            ]
+            target = _select_by_strategy(untampered or pool, "random")
+        else:
+            target = _select_by_strategy(logs, strategy)
+
+    _ensure_log_snapshot(db, target)
+
+    if tamper_field == "action":
+        if target.action.endswith("_tampered") or target.action == "tampered_action":
+            target.action = "tampered_event"
+        else:
+            target.action = f"{target.action}_tampered"[:64]
+    elif tamper_field == "prev_hash":
+        target.prev_hash = _flip_hex_prefix(target.prev_hash)
+    elif tamper_field == "current_hash":
+        target.current_hash = _flip_hex_prefix(target.current_hash)
+    else:
+        meta = dict(target.metadata_json or {})
+        meta["_tamper_demo"] = f"altered_at_{utcnow().isoformat()}Z"
+        target.metadata_json = meta
+
     db.commit()
     return {
+        "target_type": "log",
         "tampered_log_id": target.id,
+        "tampered_checkpoint_id": None,
         "action": target.action,
+        "tamper_field": tamper_field,
         "message": (
-            f"Simulated unauthorized modification on AuditLog #{target.id}. "
+            f"Simulated unauthorized modification ({tamper_field}) on AuditLog #{target.id}. "
             "Run audit verification to detect the broken hash chain."
+        ),
+    }
+
+
+def get_tamper_status(db: Session) -> Dict[str, Any]:
+    """Return active simulated tampering snapshots (and any legacy _tamper_demo markers)."""
+    snapshots = (
+        db.query(AuditTamperSnapshot).order_by(AuditTamperSnapshot.id.asc()).all()
+    )
+    snap_log_ids = {s.target_id for s in snapshots if s.target_type == "log"}
+    legacy_logs = [
+        l
+        for l in db.query(AuditLog).all()
+        if l.id not in snap_log_ids and "_tamper_demo" in (l.metadata_json or {})
+    ]
+    items = [
+        {"target_type": s.target_type, "target_id": s.target_id} for s in snapshots
+    ] + [{"target_type": "log", "target_id": l.id} for l in legacy_logs]
+    return {
+        "has_active_tampering": len(items) > 0,
+        "active_count": len(items),
+        "items": items,
+    }
+
+
+def revert_simulated_tampering(db: Session) -> Dict[str, Any]:
+    """Restore all audit logs and checkpoints modified by simulate_tampering."""
+    snapshots = (
+        db.query(AuditTamperSnapshot).order_by(AuditTamperSnapshot.id.desc()).all()
+    )
+    reverted_logs: List[int] = []
+    reverted_checkpoints: List[int] = []
+
+    for snap in snapshots:
+        if snap.target_type == "log":
+            log = db.query(AuditLog).filter(AuditLog.id == snap.target_id).first()
+            if log:
+                if snap.original_action is not None:
+                    log.action = snap.original_action
+                if snap.original_metadata_json is not None:
+                    log.metadata_json = dict(snap.original_metadata_json)
+                if snap.original_prev_hash is not None:
+                    log.prev_hash = snap.original_prev_hash
+                if snap.original_current_hash is not None:
+                    log.current_hash = snap.original_current_hash
+                reverted_logs.append(log.id)
+        elif snap.target_type == "checkpoint":
+            cp = (
+                db.query(AuditCheckpoint)
+                .filter(AuditCheckpoint.id == snap.target_id)
+                .first()
+            )
+            if cp and snap.original_signature_b64 is not None:
+                cp.signature_b64 = snap.original_signature_b64
+                reverted_checkpoints.append(cp.id)
+        db.delete(snap)
+
+    # Also clean up any legacy _tamper_demo metadata entries without a snapshot
+    for log in db.query(AuditLog).all():
+        meta = dict(log.metadata_json or {})
+        if "_tamper_demo" in meta:
+            meta.pop("_tamper_demo", None)
+            log.metadata_json = meta
+            if log.id not in reverted_logs:
+                reverted_logs.append(log.id)
+
+    db.commit()
+    total_reverted = len(reverted_logs) + len(reverted_checkpoints)
+    if total_reverted == 0:
+        return {
+            "reverted_count": 0,
+            "reverted_logs": [],
+            "reverted_checkpoints": [],
+            "message": "No simulated tampering found to revert.",
+        }
+
+    return {
+        "reverted_count": total_reverted,
+        "reverted_logs": sorted(reverted_logs),
+        "reverted_checkpoints": sorted(reverted_checkpoints),
+        "message": (
+            f"Reverted simulated tampering on {len(reverted_logs)} audit log(s) and "
+            f"{len(reverted_checkpoints)} checkpoint(s)."
         ),
     }

@@ -52,7 +52,7 @@
         hide-default-footer
       >
         <template #item.timestamp="{ item }">
-          <span class="gp-mono">{{ formatUtc(item.timestamp) }}</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.timestamp) }}</span>
         </template>
         <template #item.action="{ item }">
           <v-chip size="x-small" color="primary" variant="tonal" label>{{ item.action }}</v-chip>
@@ -69,9 +69,11 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '@/services/api'
 import PageHeader from '@/components/PageHeader.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const loading = ref(false)
 const overview = ref(null)
+const tzLabel = getLocalTimezoneLabel()
 
 const auditHeaders = [
   { title: 'ID', key: 'id', width: 70 },
@@ -79,7 +81,7 @@ const auditHeaders = [
   { title: 'Actor', key: 'actor_email' },
   { title: 'Entity', key: 'entity_type' },
   { title: 'Entity ID', key: 'entity_id' },
-  { title: 'Timestamp (UTC)', key: 'timestamp' },
+  { title: `Timestamp (${tzLabel})`, key: 'timestamp' },
 ]
 
 const metricList = computed(() => {
@@ -93,10 +95,6 @@ const metricList = computed(() => {
     { label: 'Released Papers', value: m.released_papers ?? 0 },
   ]
 })
-
-function formatUtc(ts) {
-  return ts ? ts.replace('T', ' ').slice(0, 19) + 'Z' : ''
-}
 
 onMounted(async () => {
   loading.value = true

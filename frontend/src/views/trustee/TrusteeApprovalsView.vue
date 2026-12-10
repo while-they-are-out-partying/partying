@@ -27,7 +27,7 @@
           </div>
           <div class="text-body-2 gp-text-muted">
             Center: {{ req.center_code }} ({{ req.center_name }}, {{ req.center_location }}) |
-            Scheduled UTC: <span class="gp-mono">{{ req.scheduled_release_at?.replace('T', ' ').slice(0, 19) }}Z</span>
+            Scheduled ({{ tzLabel }}): <span class="gp-mono">{{ formatLocalDateTime(req.scheduled_release_at) }}</span>
           </div>
         </div>
 
@@ -98,8 +98,10 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const auth = useAuthStore()
+const tzLabel = getLocalTimezoneLabel()
 const loading = ref(false)
 const actingId = ref(null)
 const requests = ref([])

@@ -1,6 +1,11 @@
 """SQLAlchemy models registry."""
 
-from app.models.audit import AuditCheckpoint, AuditLog, OfflineRetrievalEvent
+from app.models.audit import (
+    AuditCheckpoint,
+    AuditLog,
+    AuditTamperSnapshot,
+    OfflineRetrievalEvent,
+)
 from app.models.leak import LeakMatch, LeakReport
 from app.models.paper import (
     Approval,
@@ -28,6 +33,7 @@ __all__ = [
     "Approval",
     "AuditLog",
     "AuditCheckpoint",
+    "AuditTamperSnapshot",
     "OfflineRetrievalEvent",
     "LeakReport",
     "LeakMatch",

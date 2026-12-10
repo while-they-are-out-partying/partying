@@ -251,7 +251,7 @@
           <span class="gp-mono font-weight-semibold">{{ item.report_code }}</span>
         </template>
         <template #item.created_at="{ item }">
-          <span class="gp-mono">{{ item.created_at?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.created_at) }}</span>
         </template>
         <template #item.actions="{ item }">
           <v-btn size="x-small" variant="outlined" color="primary" @click="loadReport(item.id)">
@@ -270,8 +270,10 @@ import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BarChart from '@/components/BarChart.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const auth = useAuthStore()
+const tzLabel = getLocalTimezoneLabel()
 const title = ref('Post-Exam Leak Investigation')
 const rawText = ref('')
 const leakFile = ref(null)
@@ -302,7 +304,7 @@ const reportHeaders = [
   { title: 'Leaked Qs', key: 'total_leaked_questions', width: 100 },
   { title: 'Exact', key: 'exact_matches', width: 80 },
   { title: 'Modified', key: 'modified_matches', width: 90 },
-  { title: 'UTC Time', key: 'created_at', width: 170 },
+  { title: `Local Time (${tzLabel})`, key: 'created_at', width: 175 },
   { title: '', key: 'actions', sortable: false, width: 110 },
 ]
 

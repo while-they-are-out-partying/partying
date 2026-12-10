@@ -18,7 +18,7 @@
           <StatusChip :status="item.status" />
         </template>
         <template #item.created_at="{ item }">
-          <span class="gp-mono">{{ item.created_at?.replace('T', ' ').slice(0, 19) }}Z</span>
+          <span class="gp-mono">{{ formatLocalDateTime(item.created_at) }}</span>
         </template>
         <template #item.actions="{ item }">
           <v-btn size="x-small" variant="outlined" color="secondary" @click="openDetail(item.id)">
@@ -85,11 +85,13 @@ import { onMounted, ref } from 'vue'
 import api from '@/services/api'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const loading = ref(false)
 const batches = ref([])
 const detailDialog = ref(false)
 const selectedBatch = ref(null)
+const tzLabel = getLocalTimezoneLabel()
 
 const headers = [
   { title: 'Batch', key: 'id', width: 70 },
@@ -100,7 +102,7 @@ const headers = [
   { title: 'Duplicates', key: 'duplicate_count', width: 100 },
   { title: 'Failed', key: 'failed_count', width: 80 },
   { title: 'Status', key: 'status', width: 110 },
-  { title: 'Timestamp (UTC)', key: 'created_at' },
+  { title: `Timestamp (${tzLabel})`, key: 'created_at' },
   { title: '', key: 'actions', sortable: false },
 ]
 

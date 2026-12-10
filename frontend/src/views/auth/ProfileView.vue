@@ -41,8 +41,8 @@
           <template v-else>
             <div class="text-caption gp-text-muted text-uppercase mb-1">Account Status</div>
             <div class="text-body-2 mb-3">Active (JWT-authenticated session)</div>
-            <div class="text-caption gp-text-muted text-uppercase mb-1">Created UTC</div>
-            <div class="gp-mono">{{ auth.user.created_at }}</div>
+            <div class="text-caption gp-text-muted text-uppercase mb-1">Created ({{ tzLabel }})</div>
+            <div class="gp-mono">{{ formatLocalDateTime(auth.user.created_at) }}</div>
           </template>
         </v-col>
       </v-row>
@@ -54,6 +54,8 @@
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { useAuthStore } from '@/stores/auth'
+import { formatLocalDateTime, getLocalTimezoneLabel } from '@/utils/time'
 
 const auth = useAuthStore()
+const tzLabel = getLocalTimezoneLabel()
 </script>
