@@ -149,6 +149,9 @@ def assign_paper_to_center(
         )
         db.commit()
         db.refresh(assignment)
+        from app.tasks.notifications import schedule_exam_start_notification
+
+        schedule_exam_start_notification(release_req.id, rel_dt)
         return assignment
     except Exception as exc:
         db.rollback()
@@ -324,6 +327,11 @@ def submit_trustee_approval(
             raise
         raise ReleaseWorkflowError(f"Failed to record approval: {exc}") from exc
 
+    if len(valid_approvals) >= req.required_approvals and utcnow() >= req.scheduled_release_at:
+        from app.tasks.notifications import schedule_exam_start_notification
+
+        schedule_exam_start_notification(req.id, req.scheduled_release_at)
+
     return {
         "approval_id": approval.id,
         "release_request_id": req.id,
@@ -426,7 +434,7 @@ def _reconstruct_and_verify_shamir(
 
 def authorize_paper_release(
     db: Session,
-    actor: User,
+    actor: Optional[User],
     paper_id: int,
     center_id: int,
     authoritative_now: Optional[datetime] = None,

@@ -18,6 +18,26 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: ghostpaper-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: ghostpaper-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   backend:
     build:
       context: ./backend
@@ -27,13 +47,71 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-ghostpaper}:${MYSQL_PASSWORD:-ghostpaper_dev_password}@mysql:3306/${MYSQL_DATABASE:-ghostpaper}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-jwt-secret-change-before-production-32bytes}
       SERVER_MASTER_KEY: ${SERVER_MASTER_KEY:-dev-only-server-master-key-change-before-production}
-      CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+      CORS_ORIGINS: http://localhost:8080,http://localhost:5173,http://127.0.0.1:8080,http://127.0.0.1:5173
+      CELERY_ENABLED: "true"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_BEAT_INTERVAL_SECONDS: 15
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-noreply@ghostpaper.local}
     ports:
       - "8000:8000"
+
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ghostpaper-celery-worker
+    restart: unless-stopped
+    command: celery -A app.celery_app:celery_app worker --loglevel=info
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-ghostpaper}:${MYSQL_PASSWORD:-ghostpaper_dev_password}@mysql:3306/${MYSQL_DATABASE:-ghostpaper}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-jwt-secret-change-before-production-32bytes}
+      SERVER_MASTER_KEY: ${SERVER_MASTER_KEY:-dev-only-server-master-key-change-before-production}
+      CELERY_ENABLED: "true"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_BEAT_INTERVAL_SECONDS: 15
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-noreply@ghostpaper.local}
+
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ghostpaper-celery-beat
+    restart: unless-stopped
+    command: celery -A app.celery_app:celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-ghostpaper}:${MYSQL_PASSWORD:-ghostpaper_dev_password}@mysql:3306/${MYSQL_DATABASE:-ghostpaper}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-jwt-secret-change-before-production-32bytes}
+      SERVER_MASTER_KEY: ${SERVER_MASTER_KEY:-dev-only-server-master-key-change-before-production}
+      CELERY_ENABLED: "true"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_BEAT_INTERVAL_SECONDS: 15
 
   frontend:
     build:

@@ -10,6 +10,7 @@ from app.models.leak import LeakMatch, LeakReport
 from app.models.paper import (
     Approval,
     Assignment,
+    ExamStartNotification,
     Paper,
     PaperQuestion,
     ReleaseRequest,
@@ -31,6 +32,7 @@ __all__ = [
     "Assignment",
     "ReleaseRequest",
     "Approval",
+    "ExamStartNotification",
     "AuditLog",
     "AuditCheckpoint",
     "AuditTamperSnapshot",

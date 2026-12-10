@@ -18,6 +18,7 @@ _DEFAULT_TEST_DB = os.path.join(tempfile.gettempdir(), "ghostpaper_pytest_init.d
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", f"sqlite:///{_DEFAULT_TEST_DB}"
 )
+os.environ.setdefault("CELERY_ENABLED", "false")
 
 from app.database import Base, get_db
 from app.main import app

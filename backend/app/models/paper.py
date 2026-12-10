@@ -208,3 +208,29 @@ class Approval(Base):
 
     release_request = relationship("ReleaseRequest", back_populates="approvals")
     trustee = relationship("Trustee", back_populates="approvals")
+
+
+class ExamStartNotification(Base):
+    __tablename__ = "exam_start_notifications"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    release_request_id = Column(
+        Integer,
+        ForeignKey("release_requests.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    paper_id = Column(
+        Integer, ForeignKey("papers.id", ondelete="CASCADE"), nullable=False
+    )
+    center_id = Column(
+        Integer, ForeignKey("examination_centers.id", ondelete="CASCADE"), nullable=False
+    )
+    recipient_email = Column(String(190), nullable=False)
+    notification_type = Column(String(32), nullable=False)  # authorized | unauthorized
+    approvals_count = Column(Integer, nullable=False)
+    required_approvals = Column(Integer, nullable=False)
+    sent_at = Column(DateTime, default=utcnow, nullable=False)
+
+    release_request = relationship("ReleaseRequest")

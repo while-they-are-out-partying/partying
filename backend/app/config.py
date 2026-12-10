@@ -35,6 +35,20 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:8080,http://127.0.0.1:5173"
     TIME_RELEASE_SIMULATION_ALLOWED: bool = True
 
+    # Celery & Redis background task settings
+    CELERY_ENABLED: bool = True
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
+    CELERY_BEAT_INTERVAL_SECONDS: int = 15
+
+    # Outgoing SMTP / MailHog settings
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 1025
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = False
+    MAIL_FROM: str = "noreply@ghostpaper.local"
+
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
