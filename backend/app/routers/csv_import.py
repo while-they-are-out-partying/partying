@@ -134,6 +134,7 @@ def list_import_history(
             "imported_count": b.imported_count,
             "failed_count": b.failed_count,
             "duplicate_count": b.duplicate_count,
+            "rejected_topics": (b.import_config or {}).get("rejected_topics", []),
             "status": b.status,
             "created_at": b.created_at,
         }
@@ -164,6 +165,7 @@ def get_import_batch(
         "imported_count": b.imported_count,
         "failed_count": b.failed_count,
         "duplicate_count": b.duplicate_count,
+        "rejected_topics": (b.import_config or {}).get("rejected_topics", []),
         "errors": b.errors_json,
         "status": b.status,
         "created_at": b.created_at,

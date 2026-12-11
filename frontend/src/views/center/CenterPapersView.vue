@@ -155,29 +155,41 @@
             </h2>
             <div class="text-caption gp-text-muted">
               {{ decryptedPaper.question_count }} Questions | Decrypted Mode: {{ decryptionMode }}
+              <template v-if="activeCenterCode || activeCenterName">
+                | Center: <span class="gp-mono">{{ [activeCenterCode, activeCenterName].filter(Boolean).join(' / ') }}</span>
+              </template>
             </div>
           </div>
           <v-btn variant="outlined" color="secondary" @click="viewerDialog = false">Close</v-btn>
         </div>
 
-        <div style="max-height: 65vh; overflow-y: auto;">
-          <div
-            v-for="q in decryptedPaper.questions"
-            :key="q.position"
-            class="pa-4 mb-3 border rounded bg-background"
-          >
-            <div class="d-flex justify-space-between align-center mb-2">
-              <span class="text-caption font-weight-semibold text-primary">
-                Question {{ q.position }} ({{ q.question_type }}) — {{ q.topic }}
-              </span>
-              <span class="text-caption gp-text-muted">Difficulty {{ q.difficulty }}</span>
+        <div class="position-relative overflow-hidden">
+          <PaperWatermark
+            :center-code="activeCenterCode"
+            :center-name="activeCenterName"
+            :exam-name="decryptedPaper.title"
+            :exam-code="decryptedPaper.paper_code"
+          />
+
+          <div style="max-height: 65vh; overflow-y: auto;">
+            <div
+              v-for="q in decryptedPaper.questions"
+              :key="q.position"
+              class="pa-4 mb-3 border rounded bg-background"
+            >
+              <div class="d-flex justify-space-between align-center mb-2">
+                <span class="text-caption font-weight-semibold text-primary">
+                  Question {{ q.position }} ({{ q.question_type }}) — {{ q.topic }}
+                </span>
+                <span class="text-caption gp-text-muted">Difficulty {{ q.difficulty }}</span>
+              </div>
+              <p class="text-body-2 font-weight-medium mb-2">{{ q.question_text }}</p>
+              <v-row dense>
+                <v-col v-for="(txt, optKey) in q.options" :key="optKey" cols="12" sm="6">
+                  <div class="text-body-2"><strong>{{ optKey }}.</strong> {{ txt }}</div>
+                </v-col>
+              </v-row>
             </div>
-            <p class="text-body-2 font-weight-medium mb-2">{{ q.question_text }}</p>
-            <v-row dense>
-              <v-col v-for="(txt, optKey) in q.options" :key="optKey" cols="12" sm="6">
-                <div class="text-body-2"><strong>{{ optKey }}.</strong> {{ txt }}</div>
-              </v-col>
-            </v-row>
           </div>
         </div>
       </v-card>
@@ -190,12 +202,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import {
+  getStoredCenterMaterial,
   getStoredPackages,
   queueSignedOfflineEvent,
   storeCenterOfflineBundle,
   verifyAndDecryptOfflinePaper,
 } from '@/services/offlineCrypto'
 import PageHeader from '@/components/PageHeader.vue'
+import PaperWatermark from '@/components/PaperWatermark.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import {
   formatDurationHms,
@@ -225,11 +239,18 @@ const offlineErr = ref('')
 const viewerDialog = ref(false)
 const decryptedPaper = ref(null)
 const decryptionMode = ref('Online AES-256-GCM')
+const centerInfo = ref(null)
 
 const effectiveOffline = computed(() => !browserOnline.value || simulateOffline.value)
 const cachedIds = computed(() => new Set(cachedPackages.value.map((p) => p.paper_id)))
 const displayPackages = computed(() =>
   effectiveOffline.value ? cachedPackages.value : serverPackages.value
+)
+const activeCenterCode = computed(
+  () => centerInfo.value?.center_code || auth.user?.center_code || ''
+)
+const activeCenterName = computed(
+  () => centerInfo.value?.name || auth.user?.center_name || ''
 )
 
 let timerId = null
@@ -257,10 +278,17 @@ function syncServerOffset(assignments) {
 async function loadData() {
   loading.value = true
   try {
-    cachedPackages.value = await getStoredPackages()
+    const [pkgs, mat] = await Promise.all([getStoredPackages(), getStoredCenterMaterial()])
+    cachedPackages.value = pkgs
+    if (mat?.center) {
+      centerInfo.value = mat.center
+    }
     if (!effectiveOffline.value && auth.user?.center_id) {
       const { data } = await api.get(`/centers/${auth.user.center_id}/assigned-paper`)
       serverPackages.value = data.assignments || []
+      if (data.center) {
+        centerInfo.value = data.center
+      }
       syncServerOffset(serverPackages.value)
     }
   } catch (err) {
@@ -276,6 +304,9 @@ async function downloadAllToIndexedDb() {
   try {
     const { data } = await api.get(`/centers/${auth.user.center_id}/assigned-paper`)
     await storeCenterOfflineBundle(data)
+    if (data.center) {
+      centerInfo.value = data.center
+    }
     for (const pkg of data.assignments || []) {
       await queueSignedOfflineEvent({
         paperId: pkg.paper_id,
@@ -333,8 +364,14 @@ async function executeOfflineDecrypt() {
   offlineErr.value = ''
   decrypting.value = true
   try {
-    const cachedPkg = cachedPackages.value.find((p) => p.paper_id === unlockTarget.value.paper_id)
+    const [cachedPkg, mat] = [
+      cachedPackages.value.find((p) => p.paper_id === unlockTarget.value.paper_id),
+      await getStoredCenterMaterial(),
+    ]
     if (!cachedPkg) throw new Error('Encrypted payload not found in IndexedDB.')
+    if (mat?.center) {
+      centerInfo.value = mat.center
+    }
     const res = await verifyAndDecryptOfflinePaper(cachedPkg, tokenInput.value)
     await queueSignedOfflineEvent({
       paperId: cachedPkg.paper_id,

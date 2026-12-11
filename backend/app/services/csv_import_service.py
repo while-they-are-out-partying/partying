@@ -14,6 +14,7 @@ from app.services.audit_service import record_audit_event
 from app.utils.text_norm import normalize_question_text, normalized_question_hash
 
 MAX_CSV_BYTES = 10 * 1024 * 1024  # 10 MB
+MIN_QUESTIONS_PER_TOPIC = 10
 
 APP_FIELDS = [
     {"key": "question_text", "label": "Question Text", "required": True},
@@ -404,6 +405,7 @@ def preview_csv_import(
                     "status": "invalid",
                     "errors": row_errors,
                     "question_preview": q_text[:100],
+                    "topic": topic,
                 }
             )
         elif is_duplicate:
@@ -415,6 +417,7 @@ def preview_csv_import(
                     "status": "duplicate",
                     "errors": dup_reasons,
                     "question_preview": q_text[:100],
+                    "topic": topic,
                 }
             )
         else:
@@ -449,11 +452,62 @@ def preview_csv_import(
             }
         )
 
+    # Enforce minimum questions per topic across candidate valid rows in this CSV
+    topic_valid_counts: Dict[str, int] = {}
+    for item in preview_items:
+        if item["status"] == "valid":
+            topic_name = item["normalized"]["topic"]
+            topic_valid_counts[topic_name] = topic_valid_counts.get(topic_name, 0) + 1
+
+    rejected_topics = {
+        topic_name: cnt
+        for topic_name, cnt in topic_valid_counts.items()
+        if cnt < MIN_QUESTIONS_PER_TOPIC
+    }
+
+    if rejected_topics:
+        for item in preview_items:
+            if item["status"] == "valid":
+                topic_name = item["normalized"]["topic"]
+                if topic_name in rejected_topics:
+                    cnt = rejected_topics[topic_name]
+                    msg = (
+                        f"Topic '{topic_name}' has only {cnt} valid question(s) in this CSV "
+                        f"(minimum {MIN_QUESTIONS_PER_TOPIC} required); no questions from this topic were imported."
+                    )
+                    item["status"] = "invalid"
+                    item["errors"].append(msg)
+                    valid_count -= 1
+                    invalid_count += 1
+
+        validation_errors = [
+            {
+                "row_number": item["row_number"],
+                "status": item["status"],
+                "errors": item["errors"],
+                "question_preview": item["normalized"]["question_text"][:100],
+                "topic": item["normalized"]["topic"],
+            }
+            for item in preview_items
+            if item["status"] in ("invalid", "duplicate")
+        ]
+
+    rejected_topics_summary = [
+        {
+            "topic": topic_name,
+            "valid_count": cnt,
+            "required_count": MIN_QUESTIONS_PER_TOPIC,
+        }
+        for topic_name, cnt in sorted(rejected_topics.items())
+    ]
+
     return {
         "total_rows": len(parsed["rows"]),
         "valid_count": valid_count,
         "invalid_count": invalid_count,
         "duplicate_count": duplicate_count,
+        "min_questions_per_topic": MIN_QUESTIONS_PER_TOPIC,
+        "rejected_topics": rejected_topics_summary,
         "rows": preview_items,
         "validation_errors": validation_errors,
     }
@@ -471,23 +525,23 @@ def commit_csv_import(
     preview = preview_csv_import(db, raw_bytes, mapping, config)
 
     valid_rows = [r for r in preview["rows"] if r["status"] == "valid"]
-    if not valid_rows and preview["invalid_count"] > 0:
-        raise CSVImportError(
-            "Zero valid rows to import. Fix mapping or source CSV validation errors before committing."
-        )
+    batch_status = "completed" if valid_rows else "rejected"
+    stored_config = dict(config)
+    if preview["rejected_topics"]:
+        stored_config["rejected_topics"] = preview["rejected_topics"]
 
     try:
         batch = QuestionImportBatch(
             uploaded_by_id=actor.id,
             filename=filename,
             column_mapping=mapping,
-            import_config=config,
+            import_config=stored_config,
             total_rows=preview["total_rows"],
             imported_count=len(valid_rows),
             failed_count=preview["invalid_count"],
             duplicate_count=preview["duplicate_count"],
             errors_json=preview["validation_errors"],
-            status="completed",
+            status=batch_status,
         )
         db.add(batch)
         db.flush()
@@ -525,6 +579,7 @@ def commit_csv_import(
                 "imported": len(valid_rows),
                 "failed": preview["invalid_count"],
                 "duplicates": preview["duplicate_count"],
+                "rejected_topics": preview["rejected_topics"],
             },
         )
         db.commit()
@@ -540,6 +595,7 @@ def commit_csv_import(
         "imported_count": batch.imported_count,
         "failed_count": batch.failed_count,
         "duplicate_count": batch.duplicate_count,
+        "rejected_topics": preview["rejected_topics"],
         "validation_errors": batch.errors_json,
         "status": batch.status,
         "created_at": batch.created_at,
@@ -600,12 +656,13 @@ def generate_sample_csv() -> str:
 def generate_error_report_csv(errors: List[Dict[str, Any]]) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["row_number", "status", "errors", "question_preview"])
+    writer.writerow(["row_number", "status", "topic", "errors", "question_preview"])
     for err in errors:
         writer.writerow(
             [
                 err.get("row_number"),
                 err.get("status"),
+                err.get("topic", ""),
                 " | ".join(err.get("errors", [])),
                 err.get("question_preview", ""),
             ]

@@ -41,6 +41,17 @@
         <div class="text-caption font-weight-semibold gp-text-muted mb-1">Column Mapping Used</div>
         <pre class="gp-mono pa-3 bg-background rounded border mb-4 overflow-x-auto">{{ JSON.stringify(selectedBatch.column_mapping, null, 2) }}</pre>
 
+        <div v-if="selectedBatch.rejected_topics?.length" class="mb-4">
+          <v-alert type="warning" variant="tonal" density="compact">
+            <div class="font-weight-semibold mb-1">
+              Topics Rejected (Minimum 10 Valid Questions Required)
+            </div>
+            <div v-for="rt in selectedBatch.rejected_topics" :key="rt.topic" class="text-caption">
+              <strong>{{ rt.topic }}</strong>: {{ rt.valid_count }} / {{ rt.required_count }} valid question(s) — no questions from this topic were imported.
+            </div>
+          </v-alert>
+        </div>
+
         <div v-if="selectedBatch.errors?.length">
           <div class="text-caption font-weight-semibold gp-text-muted mb-1">
             Row Validation Errors ({{ selectedBatch.errors.length }})
@@ -50,6 +61,7 @@
               <tr>
                 <th>Row #</th>
                 <th>Status</th>
+                <th>Topic</th>
                 <th>Errors</th>
               </tr>
             </thead>
@@ -57,6 +69,7 @@
               <tr v-for="err in selectedBatch.errors" :key="err.row_number">
                 <td class="gp-mono">{{ err.row_number }}</td>
                 <td><StatusChip :status="err.status" /></td>
+                <td class="text-caption">{{ err.topic || '-' }}</td>
                 <td class="text-caption">{{ (err.errors || []).join('; ') }}</td>
               </tr>
             </tbody>

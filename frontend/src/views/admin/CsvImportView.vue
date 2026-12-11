@@ -185,6 +185,20 @@
         </div>
       </div>
 
+      <v-alert
+        v-if="previewResult.rejected_topics?.length"
+        type="warning"
+        variant="tonal"
+        class="mb-4"
+      >
+        <div class="font-weight-semibold mb-1">
+          Topics Skipped (Minimum {{ previewResult.min_questions_per_topic || 10 }} Valid Questions Required)
+        </div>
+        <div v-for="rt in previewResult.rejected_topics" :key="rt.topic" class="text-body-2">
+          <strong>{{ rt.topic }}</strong>: {{ rt.valid_count }} / {{ rt.required_count }} valid question(s) — no questions from this topic will be imported.
+        </div>
+      </v-alert>
+
       <v-data-table
         :headers="previewHeaders"
         :items="previewResult.rows"
@@ -225,12 +239,16 @@
           Adjust Mapping & Re-validate
         </v-btn>
         <v-btn
-          color="primary"
-          :disabled="previewResult.valid_count === 0"
+          :color="previewResult.valid_count > 0 ? 'primary' : 'warning'"
+          :disabled="previewResult.total_rows === 0"
           :loading="loading"
           @click="commitImport"
         >
-          Confirm & Import {{ previewResult.valid_count }} Valid Questions
+          {{
+            previewResult.valid_count > 0
+              ? `Confirm & Import ${previewResult.valid_count} Valid Questions`
+              : 'Record Rejected Import in History (0 Valid)'
+          }}
         </v-btn>
       </div>
     </div>
@@ -238,11 +256,25 @@
     <!-- Step 5: Import Summary -->
     <div v-if="step === 4 && commitResult" class="gp-section pa-6">
       <div class="d-flex align-center ga-2 mb-3">
-        <v-icon color="success" size="26">mdi-check-circle-outline</v-icon>
+        <v-icon :color="commitResult.imported_count > 0 ? 'success' : 'warning'" size="26">
+          {{ commitResult.imported_count > 0 ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}
+        </v-icon>
         <h2 class="text-subtitle-1 font-weight-semibold mb-0">
-          Step 5: Transactional Import Complete (Batch #{{ commitResult.batch_id }})
+          Step 5: {{ commitResult.imported_count > 0 ? 'Transactional Import Complete' : 'Import Rejected — Logged to History' }} (Batch #{{ commitResult.batch_id }})
         </h2>
       </div>
+
+      <v-alert
+        v-if="commitResult.rejected_topics?.length"
+        type="warning"
+        variant="tonal"
+        class="mb-4"
+      >
+        <div class="font-weight-semibold mb-1">Topics Not Imported (&lt; 10 Valid Questions)</div>
+        <div v-for="rt in commitResult.rejected_topics" :key="rt.topic" class="text-body-2">
+          <strong>{{ rt.topic }}</strong>: {{ rt.valid_count }} / {{ rt.required_count }} valid question(s)
+        </div>
+      </v-alert>
 
       <v-row class="my-4">
         <v-col cols="6" sm="3">
@@ -404,7 +436,12 @@ async function commitImport() {
     const { data } = await api.post('/questions/import/commit', fd)
     commitResult.value = data
     step.value = 4
-    auth.notify(`Imported ${data.imported_count} questions into MySQL.`, 'success')
+    auth.notify(
+      data.imported_count > 0
+        ? `Imported ${data.imported_count} questions into MySQL.`
+        : 'No questions imported; validation errors recorded in Import History.',
+      data.imported_count > 0 ? 'success' : 'warning'
+    )
   } catch (err) {
     auth.notify(err.response?.data?.detail || 'Import commit failed', 'error')
   } finally {
