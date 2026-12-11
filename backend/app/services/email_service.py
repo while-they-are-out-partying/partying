@@ -1,4 +1,4 @@
-"""SMTP email delivery helpers (configured for MailHog in local/Docker demo)."""
+"""SMTP email delivery helpers (configured for Mailpit in local/Docker demo)."""
 
 import smtplib
 from email.message import EmailMessage
@@ -8,7 +8,7 @@ from app.config import get_settings
 
 
 def send_email(to_email: str, subject: str, body: str) -> None:
-    """Send a plain-text email via configured SMTP server (e.g. MailHog on port 1025)."""
+    """Send a plain-text email via configured SMTP server (e.g. Mailpit on port 1025)."""
     settings = get_settings()
     msg = EmailMessage()
     msg["Subject"] = subject

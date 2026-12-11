@@ -85,13 +85,13 @@ python -m scripts.seed_database
 uvicorn app.main:app --reload --port 8000
 ```
 
-### Background Email Workers & MailHog (Demo)
-Ensure Redis and MailHog are running (e.g. `docker compose up -d redis mailhog`), then start Celery worker & beat from `backend/`:
+### Background Email Workers & Mailpit (Demo)
+Ensure Redis and Mailpit are running (e.g. `docker compose up -d redis mailpit`), then start Celery worker & beat from `backend/`:
 ```bash
 celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
 celery -A app.celery_app:celery_app beat --loglevel=info
 ```
-MailHog captures all outgoing exam-start emails at `http://localhost:8025` (SMTP on port `1025`).
+Mailpit captures all outgoing exam-start emails at `http://localhost:8025` (SMTP on port `1025`).
 
 ### Frontend Setup
 ```bash
@@ -110,7 +110,7 @@ See `.env.example` and `backend/.env.example`:
 - `AUTHORITY_SIGNING_SEED_B64`, `AUDIT_CHECKPOINT_SEED_B64`, `TIME_RELEASE_KEY_SEED_B64`: Optional 32-byte base64 Ed25519/AES seeds
 - `CORS_ORIGINS`: Comma-separated allowed origins
 - `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_BEAT_INTERVAL_SECONDS`: Redis broker/backend and Beat sweep interval
-- `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`: Outgoing SMTP settings (defaults to MailHog on `localhost:1025`)
+- `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`: Outgoing SMTP settings (defaults to Mailpit on `localhost:1025`)
 
 ## 9. Docker Deployment
 
@@ -122,7 +122,7 @@ Wait for MySQL healthcheck and backend startup, then seed the database:
 ```bash
 docker compose exec backend python -m scripts.seed_database
 ```
-Access the application at `http://localhost:8080` (API docs at `http://localhost:8000/docs`, MailHog inbox at `http://localhost:8025`).
+Access the application at `http://localhost:8080` (API docs at `http://localhost:8000/docs`, Mailpit inbox at `http://localhost:8025`).
 
 ## 10. Database Initialization & Seeding
 

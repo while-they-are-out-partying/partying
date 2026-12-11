@@ -30,9 +30,9 @@ services:
       timeout: 5s
       retries: 5
 
-  mailhog:
-    image: mailhog/mailhog:latest
-    container_name: ghostpaper-mailhog
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ghostpaper-mailpit
     restart: unless-stopped
     ports:
       - "1025:1025"
@@ -49,7 +49,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      mailhog:
+      mailpit:
         condition: service_started
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-ghostpaper}:${MYSQL_PASSWORD:-ghostpaper_dev_password}@mysql:3306/${MYSQL_DATABASE:-ghostpaper}
@@ -60,7 +60,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       CELERY_BEAT_INTERVAL_SECONDS: 15
-      SMTP_HOST: mailhog
+      SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-noreply@ghostpaper.local}
     ports:
@@ -78,7 +78,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      mailhog:
+      mailpit:
         condition: service_started
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-ghostpaper}:${MYSQL_PASSWORD:-ghostpaper_dev_password}@mysql:3306/${MYSQL_DATABASE:-ghostpaper}
@@ -88,7 +88,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       CELERY_BEAT_INTERVAL_SECONDS: 15
-      SMTP_HOST: mailhog
+      SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-noreply@ghostpaper.local}
 

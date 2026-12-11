@@ -1,4 +1,4 @@
-"""Tests for Celery + Redis + MailHog exam-start center email notifications."""
+"""Tests for Celery + Redis + Mailpit exam-start center email notifications."""
 
 from datetime import timedelta, timezone
 from unittest.mock import MagicMock
@@ -147,7 +147,7 @@ def test_exam_start_notifications_authorized_unauthorized_and_dedup(
     assert db_session.query(ExamStartNotification).count() == 2
 
 
-def test_celery_task_scheduling_and_smtp_mailhog_delivery(
+def test_celery_task_scheduling_and_smtp_mailpit_delivery(
     db_session, seeded_env, monkeypatch
 ):
     # Verify Celery schedule helper passes release_request_id and UTC ETA
@@ -179,7 +179,7 @@ def test_celery_task_scheduling_and_smtp_mailhog_delivery(
     assert beat_res["checked"] == 0
     assert beat_res["sent"] == 0
 
-    # Verify SMTP helper targets configured MailHog host/port and sends EmailMessage
+    # Verify SMTP helper targets configured Mailpit host/port and sends EmailMessage
     captured_smtp = {}
 
     class FakeSMTP:
@@ -203,11 +203,11 @@ def test_celery_task_scheduling_and_smtp_mailhog_delivery(
     monkeypatch.setattr(email_service.smtplib, "SMTP", FakeSMTP)
     email_service.send_email(
         "center1@ghostpaper.local",
-        "Test MailHog Subject",
-        "Test MailHog Body",
+        "Test Mailpit Subject",
+        "Test Mailpit Body",
     )
     assert captured_smtp["host"] == "localhost"
     assert captured_smtp["port"] == 1025
     assert captured_smtp["to"] == "center1@ghostpaper.local"
-    assert captured_smtp["subject"] == "Test MailHog Subject"
-    assert "Test MailHog Body" in captured_smtp["body"]
+    assert captured_smtp["subject"] == "Test Mailpit Subject"
+    assert "Test Mailpit Body" in captured_smtp["body"]

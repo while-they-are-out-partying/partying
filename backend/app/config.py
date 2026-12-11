@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
     CELERY_BEAT_INTERVAL_SECONDS: int = 15
 
-    # Outgoing SMTP / MailHog settings
+    # Outgoing SMTP / Mailpit settings
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
     SMTP_USER: str = ""
